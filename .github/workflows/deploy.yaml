@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - iac # a test branch 
   workflow_dispatch:        # allows manual runs from the Actions tab
 
 
