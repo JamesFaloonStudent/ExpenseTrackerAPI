@@ -49,6 +49,37 @@ def get_one_expense(expense_id: str) -> Expense | None:
         raise
 
 
+def get_expense_by_name(expense_name: str) -> Expense | None:
+    # "name" is a DynamoDB reserved word, so it needs the "#n" alias
+    scan_args = {
+        "FilterExpression": "#n = :name",
+        "ExpressionAttributeNames": {"#n": "name"},
+        "ExpressionAttributeValues": {":name": expense_name},
+    }
+    try:
+        # the filter runs per page, so keep scanning until a match or the end
+        while True:
+            response = expense_table.scan(**scan_args)
+            items = response.get("Items", [])
+            last_key = response.get("LastEvaluatedKey")
+            if items or not last_key:
+                break
+            scan_args["ExclusiveStartKey"] = last_key
+
+        if not items:
+            return None
+        item = items[0]
+        return Expense(
+            id=item["id"],
+            name=item["name"],
+            s3ReceiptKey=item.get("s3ReceiptKey"),
+            value=float(item["value"]),
+        )
+    except Exception as e:
+        print(f"failure occurred at get_expense_by_name function: {e}")
+        raise
+
+
 
 
 def deleteOneExpense(expense_id : str):
