@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException
 
-from expensetracker.database.database import get_one_expense, insertNewExpense, deleteOneExpense, getAllExpenseNames, get_expense_by_name
-from expensetracker.models.Expense import ExpenseInsertRecord
+from expensetracker.database.database import get_one_expense, insertNewExpense, deleteOneExpense, getAllExpenseNames, get_expense_by_name, update_expense
+from expensetracker.models.Expense import ExpenseInsertRecord, ExpenseUpdateRecord
 
 router = APIRouter(prefix="/expenses")
 
@@ -28,6 +28,18 @@ def getExpenseById(item_id):
     except Exception as e :
         raise HTTPException(status_code=500, detail=f"{e}")
 
+
+
+@router.put("/{item_id}")
+def updateExpenseById(item_id : str, expense : ExpenseUpdateRecord):
+    try:
+        updated = update_expense(item_id, expense)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"{e}")
+
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Expense not found")
+    return updated
 
 
 @router.delete("/{item_id}")

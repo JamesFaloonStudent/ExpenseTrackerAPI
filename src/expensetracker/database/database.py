@@ -4,7 +4,7 @@ from dataclasses import asdict
 
 from boto3 import resource
 
-from expensetracker.models.Expense import Expense, ExpenseInsertRecord
+from expensetracker.models.Expense import Expense, ExpenseInsertRecord, ExpenseUpdateRecord
 from expensetracker.database.s3 import delete_image
 
 
@@ -80,6 +80,31 @@ def get_expense_by_name(expense_name: str) -> Expense | None:
         raise
 
 
+
+
+def update_expense(expense_id: str, expense: ExpenseUpdateRecord) -> Expense | None:
+    try:
+        # "name" and "value" are both DynamoDB reserved words, so they need aliases
+        response = expense_table.update_item(
+            Key={"id": expense_id},
+            UpdateExpression="SET #n = :name, #v = :value",
+            ExpressionAttributeNames={"#n": "name", "#v": "value"},
+            ExpressionAttributeValues={":name": expense.name, ":value": expense.value},
+            ConditionExpression="attribute_exists(id)",  # don't create a new item for an unknown id
+            ReturnValues="ALL_NEW",
+        )
+        item = response["Attributes"]
+        return Expense(
+            id=item["id"],
+            name=item["name"],
+            s3ReceiptKey=item.get("s3ReceiptKey"),
+            value=float(item["value"]),
+        )
+    except expense_table.meta.client.exceptions.ConditionalCheckFailedException:
+        return None
+    except Exception as e:
+        print(f"failure occurred at update_expense function: {e}")
+        raise
 
 
 def deleteOneExpense(expense_id : str):

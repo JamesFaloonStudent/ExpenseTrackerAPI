@@ -9,6 +9,11 @@ class ExpenseInsertRecord:
     value : Decimal
 
 @dataclass
+class ExpenseUpdateRecord:
+    name : str
+    value : Decimal
+
+@dataclass
 class Expense:
     id : str
     name : str
