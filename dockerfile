@@ -1,4 +1,7 @@
-FROM python:3.12-slim
+FROM python:3.13-slim
+
+# fail the build instead of silently downloading a different Python
+ENV UV_PYTHON_DOWNLOADS=never
 
 # get the uv binary from the official image
 COPY --from=ghcr.io/astral-sh/uv:0.12.5 /uv /uvx /bin/
