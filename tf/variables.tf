@@ -3,7 +3,7 @@
 variable "cloudfront-domain" {
   type        = string
   description = "the only url allowed to make requests to API gateway"
-  default     = "https://d22pgojs6tpmfk.cloudfront.net/"
+  default     = "https://d22pgojs6tpmfk.cloudfront.net"
 }
 
 

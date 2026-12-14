@@ -37,7 +37,7 @@ data "aws_iam_policy_document" "api-access" {
   statement {
     sid       = "S3Objects"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-    resources = ["${var.s3-bucket-name}/*"]
+    resources = ["${data.aws_s3_bucket.frontend.arn}/*"]
   }
 
   statement {
@@ -59,11 +59,35 @@ data "aws_iam_policy_document" "api-access" {
   }
 }
 
-resource "aws_iam_role" "api-access" {
-  name               = "lambda_execution_role"
-  assume_role_policy = data.aws_iam_policy_document.api-access.json
+# Trust policy: lets the Lambda service assume the role
+data "aws_iam_policy_document" "lambda-assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+  }
 }
 
+resource "aws_iam_role" "api-access" {
+  name               = "lambda_execution_role"
+  assume_role_policy = data.aws_iam_policy_document.lambda-assume.json
+}
+
+# Permissions: what the role is allowed to do
+resource "aws_iam_role_policy" "api-access" {
+  name   = "expense-api-access"
+  role   = aws_iam_role.api-access.id
+  policy = data.aws_iam_policy_document.api-access.json
+}
+
+# CloudWatch logs
+resource "aws_iam_role_policy_attachment" "logs" {
+  role       = aws_iam_role.api-access.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
 
 
 resource "aws_lambda_function" "api" {
@@ -72,15 +96,26 @@ resource "aws_lambda_function" "api" {
   package_type  = "Image"
   image_uri     = "${aws_ecr_repository.expense-docker.repository_url}:latest"
 
-  image_config {
-    entry_point = ["/lambda-entrypoint.sh"]
-    command     = ["app.handler"]
+  # No image_config: the container runs its own CMD (uvicorn), and the
+  # Lambda Web Adapter in the image forwards requests to it.
+  environment {
+    variables = {
+      REGION       = "us-east-1"
+      BUCKET       = var.s3-bucket-name
+      AWS_LWA_PORT = "8000" # port uvicorn listens on
+    }
   }
 
   memory_size = 512
   timeout     = 30
 
   architectures = ["arm64"] # Graviton support for better price/performance
+
+  # Have permissions in place before the function is created
+  depends_on = [
+    aws_iam_role_policy.api-access,
+    aws_iam_role_policy_attachment.logs,
+  ]
 }
 
 
@@ -108,13 +143,20 @@ resource "aws_apigatewayv2_integration" "lambda" {
 # One catch-all route; your Lambda does the routing.
 # Or define specific ones like "GET /expenses".
 resource "aws_apigatewayv2_route" "proxy" {
-  api_id    = aws_apigatewayv2_api.api.id
+  api_id    = aws_apigatewayv2_api.expense-api.id
   route_key = "ANY /{proxy+}"
   target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
 }
 
+# {proxy+} does not match "/", so catch everything else here
+resource "aws_apigatewayv2_route" "root" {
+  api_id    = aws_apigatewayv2_api.expense-api.id
+  route_key = "$default"
+  target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+}
+
 resource "aws_apigatewayv2_stage" "default" {
-  api_id      = aws_apigatewayv2_api.api.id
+  api_id      = aws_apigatewayv2_api.expense-api.id
   name        = "$default"
   auto_deploy = true
 }
@@ -125,7 +167,7 @@ resource "aws_lambda_permission" "apigw" {
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.api.function_name
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_apigatewayv2_api.api.execution_arn}/*/*"
+  source_arn    = "${aws_apigatewayv2_api.expense-api.execution_arn}/*/*"
 }
 
 output "api_url" {

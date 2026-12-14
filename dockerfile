@@ -21,4 +21,9 @@ RUN uv sync --frozen --no-dev
 ENV PATH="/app/.venv/bin:$PATH"
 
 EXPOSE 8000
+
+
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:0.9.1 /lambda-adapter /opt/extensions/lambda-adapter
+
+
 CMD ["uvicorn", "expensetracker.main:app", "--host", "0.0.0.0", "--port", "8000"]
